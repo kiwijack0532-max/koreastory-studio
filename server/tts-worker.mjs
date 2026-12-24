@@ -14,10 +14,11 @@ export default {async fetch(req,env){
  if(!text||text.length>1000)return reply('Text must be 1–1000 characters',400);
  const styles={natural:'Natural Korean male narration, conversational, clear.',energetic:'Energetic Korean narration, clear pronunciation.',calm:'Calm Korean documentary narration.'};
  try{
- const upstream=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text,speechMetadata:{style:styles[body.style]||styles.natural}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{languageCode:'ko-KR',voiceConfig:{voice:'Charon'}}}})});
+ const upstream=await fetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({model:'gemini-3.8-flash-lite-tts',input:[{type:'user_input',content:[{type:'text',text,annotations:[{type:'speech_metadata',style:styles[body.style]||styles.natural}]}]}],response_format:{type:'audio',mime_type:'audio/wav'},generation_config:{speech_config:[{voice:'Charon'}]}})});
  if(!upstream.ok){const e=await upstream.json().catch(()=>({}));const status=e.error?.status;return reply('Voice provider error '+upstream.status+(/^[A-Z_]{1,60}$/.test(status||'')?' '+status:''),502);}
- const j=await upstream.json(),c=j.candidates?.[0],p=c?.content?.parts?.find(x=>x.inlineData?.data)?.inlineData;
- if(c?.finishReason!=='STOP'||!p)return reply('Incomplete audio',502);
+ const j=await upstream.json();
+ const p=(j.steps||[]).filter(x=>x.type==='model_output').flatMap(x=>x.content||[]).filter(x=>x.type==='audio'&&typeof x.data==='string').pop();
+ if(!p)return reply('Incomplete audio',502);
  let bytes=Uint8Array.from(atob(p.data),x=>x.charCodeAt(0));
  if(/^audio\/pcm(?:;|$)/i.test(p.mimeType||'')&&bytes.length>0&&bytes.length%2===0&&bytes.length<14999956){const raw=bytes;bytes=new Uint8Array(raw.length+44);const v=new DataView(bytes.buffer);for(const [o,t] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])bytes.set(new TextEncoder().encode(t),o);v.setUint32(4,raw.length+36,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,24000,true);v.setUint32(28,48000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);v.setUint32(40,raw.length,true);bytes.set(raw,44);}
  if(bytes.length<44||bytes.length>15000000||String.fromCharCode(...bytes.slice(0,4))!=='RIFF'||String.fromCharCode(...bytes.slice(8,12))!=='WAVE')return reply('Unsupported audio format',502);
