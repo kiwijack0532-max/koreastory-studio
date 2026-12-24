@@ -1,8 +1,15 @@
 // Cloudflare Worker. Set GEMINI_API_KEY and STUDIO_TOKEN as secrets before deployment.
 const origin='https://kiwijack0532-max.github.io';
 export default {async fetch(req,env){
- const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Cache-Control':'no-store','Vary':'Origin'};
+ const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Cache-Control':'no-store','Vary':'Origin'};
  const reply=(msg,status)=>new Response(msg,{status,headers:cors});
+ if(new URL(req.url).pathname==='/health'&&req.method==='GET')return new Response(JSON.stringify({version:'diagnostic-1',configured:!!(env.GEMINI_API_KEY&&env.STUDIO_TOKEN)}),{headers:{...cors,'Content-Type':'application/json'}});
+ if(new URL(req.url).pathname==='/diagnose'&&req.method==='OPTIONS')return reply(null,204);
+ if(new URL(req.url).pathname==='/diagnose'&&req.method==='GET'){
+ if(req.headers.get('Authorization')!=='Bearer '+env.STUDIO_TOKEN||!env.STUDIO_TOKEN)return reply('Unauthorized',401);
+ if(!env.GEMINI_API_KEY)return reply('Missing API key',503);
+ try{const u=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts',{headers:{'x-goog-api-key':env.GEMINI_API_KEY}});const j=await u.json();return new Response(JSON.stringify({version:'diagnostic-1',providerStatus:u.status,modelAvailable:u.ok,methods:u.ok?j.supportedGenerationMethods:undefined,errorStatus:u.ok?undefined:j.error?.status}),{headers:{...cors,'Content-Type':'application/json'}});}catch{return reply('Diagnostic network error',502);}
+ }
  if(new URL(req.url).pathname!=='/tts')return reply('Not found',404);
  if(req.headers.get('Origin')!==origin)return reply('Forbidden',403);
  if(req.method==='OPTIONS')return reply(null,204);
