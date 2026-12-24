@@ -14,7 +14,7 @@ export default {async fetch(req,env){
  if(!text||text.length>1000)return reply('Text must be 1–1000 characters',400);
  const styles={natural:'Natural Korean male narration, conversational, clear.',energetic:'Energetic Korean narration, clear pronunciation.',calm:'Calm Korean documentary narration.'};
  try{
- const upstream=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text,speechMetadata:{style:styles[body.style]||styles.natural}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Charon'}}}}})});
+ const upstream=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts:[{text:(styles[body.style]||styles.natural)+'\nRead only the following script:\n'+text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Charon'}}}}})});
  if(!upstream.ok)return reply('Voice provider error '+upstream.status,502);
  const j=await upstream.json(),c=j.candidates?.[0],p=c?.content?.parts?.find(x=>x.inlineData?.data)?.inlineData;
  if(c?.finishReason!=='STOP'||!p)return reply('Incomplete audio',502);
